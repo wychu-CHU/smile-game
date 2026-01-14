@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打招呼小遊戲 V8 (穩定笑臉版)</title>
+    <style>
+        /* 頁面基本設定 */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000; /* 純黑背景 */
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-family: "Microsoft JhengHei", sans-serif;
+        }
+
+        /* 啟動遮罩層 */
+        #start-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.95);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+        }
+
+        #start-button {
+            padding: 25px 50px;
+            font-size: 2.5em;
+            background-color: #FFD700;
+            border: 3px solid #fff;
+            border-radius: 15px;
+            cursor: pointer;
+            color: #000;
+            font-weight: bold;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+        }
+        
+        #loading-text {
+            margin-top: 20px;
+            font-size: 1.2em;
+            color: #ccc;
+        }
+
+        /* 互動容器設定 */
+        #interaction-container {
+            width: 80vw;  
+            height: 70vh; 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 圖案設定 (基於 V6 修改) */
+        #mouth-svg {
+            width: 60%; 
+            height: auto;
+            
+            fill: #FFD700; /* 亮黃色填充 */
+            stroke: #FFFFFF; /* 白色邊框 */
+            stroke-width: 15; 
+            stroke-linejoin: round; 
+            
+            transform-origin: center center;
+            transition: transform 0.2s ease;
+        }
+
+        /* 動畫：模擬說話 */
+        @keyframes talking {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); } 
+            100% { transform: scale(1); } 
+        }
+
+        .talking {
+            animation: talking 0.8s ease-in-out infinite;
+        }
+
+        #debug-info {
+            position: fixed;
+            bottom: 10px;
+            color: #555;
+            font-size: 14px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="start-overlay">
+        <button id="start-button">【老師請點擊此處開始】</button>
+        <p id="loading-text">請確認音效已準備好，點擊後開始遊戲</p>
+    </div>
+
+    <div id="interaction-container">
+        <svg id="mouth-svg" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+            <path d="M256,32C132.3,32,32,132.3,32,256S132.3,480,256,480s224-100.3,224-224S379.7,32,256,32z M256,416 c-63.4,0-120.9-32.2-154.7-80.8c-3.8-5.5-2.5-13,3-16.8c5.5-3.8,13-2.5,16.8,3c28.4,40.8,76.7,67.9,134.9,67.9 c58.2,0,106.5-27,134.9-67.9c3.8-5.5,11.4-6.8,16.8-3c5.5,3.8,6.8,11.4,3,16.8C376.9,383.8,319.4,416,256,416z"/>
+            
+            <path d="M150 280 Q 256 380 362 280 L 362 310 Q 256 430 150 310 Z" fill="#FFD700" stroke="none"/>
+
+            <circle cx="170" cy="180" r="25" fill="#FFFFFF" stroke="none"/>
+            <circle cx="342" cy="180" r="25" fill="#FFFFFF" stroke="none"/>
+        </svg>
+    </div>
+
+    <div id="debug-info">狀態：等待開始...</div>
+
+    <audio id="sound0" src="sound0.mp3" preload="auto"></audio>
+    <audio id="sound1" src="sound1.mp3" preload="auto"></audio>
+    <audio id="sound2" src="sound2.mp3" preload="auto"></audio>
+    <audio id="sound3" src="sound3.mp3" preload="auto"></audio>
+    <audio id="sound4" src="sound4.mp3" preload="auto"></audio>
+
+    <script>
+        // 變數設定
+        let currentSentenceIndex = 0; 
+        const totalSentences = 5;     
+        let isPlaying = false;        
+        let audioUnlocked = false;
+
+        const interactionContainer = document.getElementById('interaction-container');
+        const mouthSvg = document.getElementById('mouth-svg');
+        const startOverlay = document.getElementById('start-overlay');
+        const startButton = document.getElementById('start-button');
+        const debugInfo = document.getElementById('debug-info');
+
+        const sounds = [
+            document.getElementById('sound0'),
+            document.getElementById('sound1'),
+            document.getElementById('sound2'),
+            document.getElementById('sound3'),
+            document.getElementById('sound4')
+        ];
+
+        // --- 點擊開始按鈕 ---
+        startButton.addEventListener('click', function() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const audioCtx = new AudioContext();
+                audioCtx.resume();
+            } catch (e) {
+                console.log("AudioContext 初始化警告 (可忽略)");
+            }
+
+            startOverlay.style.display = 'none';
+            audioUnlocked = true;
+            debugInfo.textContent = "狀態：遊戲開始，請注視笑臉";
+        });
+
+        // --- 互動邏輯 ---
+        interactionContainer.addEventListener('mouseenter', function() {
+            if (!audioUnlocked || isPlaying) return;
+
+            isPlaying = true;
+            mouthSvg.classList.add('talking');
+
+            const currentSound = sounds[currentSentenceIndex];
+            const currentFileName = "sound" + currentSentenceIndex + ".mp3";
+
+            debugInfo.textContent = "狀態：正在嘗試播放 " + currentFileName;
+
+            currentSound.play()
+                .then(() => {
+                    debugInfo.textContent = "狀態：正在播放 " + currentFileName;
+                })
+                .catch(e => {
+                    console.error("播放失敗:", e);
+                    debugInfo.textContent = "錯誤：無法播放 " + currentFileName + " (請檢查檔名)";
+                    setTimeout(() => {
+                        mouthSvg.classList.remove('talking'); 
+                        isPlaying = false;
+                    }, 2000);
+                });
+
+            currentSentenceIndex = (currentSentenceIndex + 1) % totalSentences;
+        });
+
+        // --- 監聽播放結束 ---
+        sounds.forEach(sound => {
+            sound.addEventListener('ended', function() {
+                mouthSvg.classList.remove('talking');
+                sound.currentTime = 0;
+                isPlaying = false;
+                debugInfo.textContent = "狀態：播放結束，等待下一次注視";
+            });
+        });
+    </script>
+</body>
+</html>
